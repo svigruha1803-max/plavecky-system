@@ -856,8 +856,8 @@ window.fetch=async function(u,o){var url=typeof u==='string'?u:(u&&u.url)||'';if
         <div class="header">
             <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
                 <div>
-                    <h1 style="font-size:clamp(0.95em,3vw,1.3em);font-weight:700;">🤖 Mattyho tréninkový robůtek</h1>
-                    <p style="font-size:0.75em;color:var(--text3);">šup do vody • žádné výmluvy • makáme 🏊 <span style="opacity:0.6;font-size:0.9em;color:var(--green);cursor:help;" title="v3.15 — oprava součtu metrů (podnadpisy bloků, vnořené série); v3.14 — bazénový vzhled (modrá + tyrkys, sjednocená tlačítka a karty); v3.13 — HZ VODA v minutách, jemnější „Generovat znovu“; v3.12 — vtip celý, světlý režim sjednocen (ČSPS, Sezóna…), mobil: záložky, týden, rozvrh; v3.11 — volba režimu po Trénovat (Podle účasti / Na míru), hlavička výstupu se štítky; v3.10 — režim Na míru (podle cíle, bez ohledu na účast); v3.9 — zaměření tréninku (typ + 2 styly), záložka Yarmill: rozvrh, generátor období (auto/na míru, 25/50 m), zápis plánu i skutečnosti přes záložku, plán → skutečnost">v3.19 🌊</span></p>
+                    <h1 onclick="rbGoHome()" title="Zpět na začátek" style="font-size:clamp(0.95em,3vw,1.3em);font-weight:700;cursor:pointer;">🤖 Mattyho tréninkový robůtek</h1>
+                    <p style="font-size:0.75em;color:var(--text3);">šup do vody • žádné výmluvy • makáme 🏊 <span style="opacity:0.6;font-size:0.9em;color:var(--green);cursor:help;" title="v3.15 — oprava součtu metrů (podnadpisy bloků, vnořené série); v3.14 — bazénový vzhled (modrá + tyrkys, sjednocená tlačítka a karty); v3.13 — HZ VODA v minutách, jemnější „Generovat znovu“; v3.12 — vtip celý, světlý režim sjednocen (ČSPS, Sezóna…), mobil: záložky, týden, rozvrh; v3.11 — volba režimu po Trénovat (Podle účasti / Na míru), hlavička výstupu se štítky; v3.10 — režim Na míru (podle cíle, bez ohledu na účast); v3.9 — zaměření tréninku (typ + 2 styly), záložka Yarmill: rozvrh, generátor období (auto/na míru, 25/50 m), zápis plánu i skutečnosti přes záložku, plán → skutečnost">v3.20 🌊</span></p>
                 </div>
                 <div style="display:flex;align-items:center;gap:8px;">
                     <select id="clubSelector" onchange="switchClub(this.value)"
@@ -7251,7 +7251,6 @@ Na konci jeden řádek: CELKEM: ${duration} min, a pak jedna věta COACH TIP.`;
         }
         function getFocusPromptBlock(pool) {
             const f = rbGetFocus();
-            if (f.typ === 'auto' && !f.styles.length) return '';
             const L = ['━━━ COACH FOCUS (OVERRIDES SEASON FOCUS, NON-NEGOTIABLE) ━━━'];
             if (f.typ !== 'auto') {
                 L.push('Training type: ' + RB_TYP[f.typ]);
@@ -7262,6 +7261,8 @@ Na konci jeden řádek: CELKEM: ${duration} min, a pak jedna věta COACH TIP.`;
             }
             if (f.styles.length) {
                 L.push('Strokes: main = ' + RB_STY[f.styles[0]] + (f.styles[1] ? ', secondary = ' + RB_STY[f.styles[1]] + ' (split main set ~60/40)' : ' (main set fully in this stroke)') + '. Drills and kick sets in these strokes. Warm-up/cool-down may be mixed.');
+            } else {
+                L.push('Strokes: NO priority chosen → MIX OF ALL STROKES. Use kraul, znak, prsa, motýl and polohový závod (IM) across the session: the main set must contain at least 3 different strokes (or IM), kraul max ~40 % of the main set; kick and drill sets in at least 2 different strokes. Ignore swimmers\' primary strokes for stroke choice.');
             }
             return L.join('\n');
         }
@@ -7599,7 +7600,7 @@ Na konci jeden řádek: CELKEM: ${duration} min, a pak jedna věta COACH TIP.`;
         function rbFreeSwimmer() {
             const names = { VZ: 'Volný způsob', Z: 'Znak', P: 'Prsa', M: 'Motýl', PZ: 'Polohový závod' };
             const st = rbFocusStyles.map(x => names[x]);
-            return { jmeno: 'Skupina (na míru)', vek: parseInt(document.getElementById('freeAge')?.value) || 13, primarni_styly: st.length ? st : ['Volný způsob'], bestTimes: [], discipliny: {} };
+            return { jmeno: 'Skupina (na míru)', vek: parseInt(document.getElementById('freeAge')?.value) || 13, primarni_styly: st.length ? st : ['Volný způsob', 'Znak', 'Prsa', 'Motýl', 'Polohový závod'], bestTimes: [], discipliny: {} };
         }
 
         function rbChooseMode() {
@@ -7708,6 +7709,15 @@ Na konci jeden řádek: CELKEM: ${duration} min, a pak jedna věta COACH TIP.`;
             const f = (typeof rbGetFocus === 'function') ? rbGetFocus().typ : 'auto';
             const k = { kratke: 0.85, technika: 0.85, intervaly: 0.95 }[f] || 1;
             return Math.round(parseInt(duration || 90) * rate * k / 100) * 100;
+        }
+
+        // ── v3.20 Klik na název = zpět na začátek ──
+        function rbGoHome() {
+            document.querySelectorAll('#rbModeModal,#yarmillModal').forEach(m => m.remove());
+            if (typeof switchMainTab_direct === 'function') switchMainTab_direct('training');
+            rbExitFree();
+            goToStep(1);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
         }
     </script>
 </body>
