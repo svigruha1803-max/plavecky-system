@@ -3,7 +3,7 @@
 <head>
 <script>/* AI key guard v1 */(function(){var K='robutek_ai_key';var of=window.fetch.bind(window);
 function ask(msg){return new Promise(function(res){var d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif';d.innerHTML='<div style="background:#fff;color:#111;padding:20px;border-radius:14px;max-width:320px;width:90%;box-shadow:0 10px 40px rgba(0,0,0,.4)"><b style="font-size:16px">Heslo pro AI</b><p style="font-size:13px;margin:6px 0 10px;color:#444">'+msg+'</p><input type="password" style="width:100%;padding:10px;font-size:16px;box-sizing:border-box;border:1px solid #ccc;border-radius:8px"><button style="margin-top:10px;width:100%;padding:10px;font-size:15px;border:0;border-radius:8px;background:#ff7a1a;color:#fff;cursor:pointer">OK</button></div>';document.body.appendChild(d);var i=d.querySelector('input'),b=d.querySelector('button');function go(){var v=i.value.trim();if(!v)return;try{localStorage.setItem(K,v)}catch(e){}d.remove();res(v)}b.onclick=go;i.onkeydown=function(e){if(e.key==='Enter')go()};i.focus();});}
-window.fetch=async function(u,o){var url=typeof u==='string'?u:(u&&u.url)||'';if(!/workers\.dev\/ai(\?|$)/.test(url))return of(u,o);var k='';try{k=localStorage.getItem(K)||''}catch(e){}if(!k)k=await ask('Zadej heslo (stejné jako do Fitka). Zadáváš jen jednou.');o=Object.assign({},o||{});o.headers=Object.assign({},o.headers||{},{'X-App-Key':k});var r=await of(u,o);if(r.status===401){try{localStorage.removeItem(K)}catch(e){}k=await ask('Špatné heslo, zkus to znovu.');o.headers['X-App-Key']=k;r=await of(u,o);}return r;};})();</script>
+window.fetch=async function(u,o){var url=typeof u==='string'?u:(u&&u.url)||'';if(!/workers\.dev\/(ai|search|swimmer|update-times|recommend-races)(\/|\?|$)/.test(url))return of(u,o);var k='';try{k=localStorage.getItem(K)||''}catch(e){}if(!k)k=await ask('Zadej heslo (stejné jako do Fitka). Zadáváš jen jednou.');o=Object.assign({},o||{});o.headers=Object.assign({},o.headers||{},{'X-App-Key':k});var r=await of(u,o);if(r.status===401){try{localStorage.removeItem(K)}catch(e){}k=await ask('Špatné heslo, zkus to znovu.');o.headers['X-App-Key']=k;r=await of(u,o);}return r;};})();</script>
 
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
@@ -1773,6 +1773,35 @@ window.fetch=async function(u,o){var url=typeof u==='string'?u:(u&&u.url)||'';if
         // fetch s timeoutem BEZ AbortController — v některých sandboxovaných
         // preview prostředích (fetch proxovaný přes postMessage) AbortSignal
         // nejde structured-clone a fetch spadne s "AbortSignal object could not be cloned".
+        // Escapování dat ze scraperu před vložením do HTML / atributů
+        function esc(v) {
+            return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        }
+        // ČSPS ID smí obsahovat jen bezpečné znaky (jde do URL cesty)
+        function safeCspsId(id) {
+            const v = String(id == null ? '' : id).trim();
+            return /^[A-Za-z0-9_-]{1,40}$/.test(v) ? v : null;
+        }
+        // Dotaz na worker: 1 opakování při síťové chybě, 429 a 5xx (s pauzou)
+        async function workerGetRetry(path, ms) {
+            let last;
+            for (let attempt = 0; attempt < 2; attempt++) {
+                try {
+                    const r = await fetchWithTimeout(`${WORKER_URL}${path}`, ms);
+                    if (r.status === 429 || r.status >= 500) {
+                        last = new Error(`Worker vrátil chybu ${r.status}`);
+                        if (attempt === 0) { await new Promise(res => setTimeout(res, 1500)); continue; }
+                        return r;
+                    }
+                    return r;
+                } catch (e) {
+                    last = e;
+                    if (attempt === 0) await new Promise(res => setTimeout(res, 1500));
+                }
+            }
+            throw last;
+        }
+
         function fetchWithTimeout(url, ms, opts) {
             return Promise.race([
                 fetch(url, opts),
@@ -4148,9 +4177,10 @@ COACH TIP: [One practical coaching cue for today's session]
             results.innerHTML = '<div style="color:var(--text2);text-align:center;padding:20px;font-size:0.9em;">⏳ Hledám...</div>';
 
             try {
-                const r = await fetch(`${WORKER_URL}/search?q=${encodeURIComponent(query)}`);
-                if (!r.ok) throw new Error(`Status ${r.status}`);
-                const swimmers = await r.json();
+                const r = await workerGetRetry(`/search?q=${encodeURIComponent(query)}`, 30000);
+                if (!r.ok) throw new Error(`Worker vrátil chybu ${r.status}`);
+                let swimmers = await r.json();
+                swimmers = Array.isArray(swimmers) ? swimmers.filter(s => s && s.name && safeCspsId(s.cspsId)) : [];
 
                 if (!swimmers.length) {
                     results.innerHTML = '<div style="color:var(--text2);text-align:center;padding:20px;font-size:0.9em;">Žádný plavec nenalezen</div>';
@@ -4162,15 +4192,16 @@ COACH TIP: [One practical coaching cue for today's session]
                     return `
                         <div style="background:var(--surface2);border:1px solid var(--border2);border-radius:8px;padding:14px;margin-bottom:8px;display:flex;align-items:center;gap:12px;">
                             <div style="flex:1;">
-                                <div style="font-weight:600;color:var(--text);">${s.name}</div>
+                                <div style="font-weight:600;color:var(--text);">${esc(s.name)}</div>
                                 <div style="color:var(--text2);font-size:0.82em;margin-top:2px;">
-                                    ${s.birthYear ? `📅 ${s.birthYear}` : ''} ${s.club ? `• 🏊 ${s.club}` : ''}
-                                    <span style="color:var(--text3);"> • ID: ${s.cspsId}</span>
+                                    ${s.birthYear ? `📅 ${esc(s.birthYear)}` : ''} ${s.club ? `• 🏊 ${esc(s.club)}` : ''}
+                                    <span style="color:var(--text3);"> • ID: ${esc(s.cspsId)}</span>
                                 </div>
                             </div>
                             ${alreadyAdded 
                                 ? '<span style="color:#4ade80;font-size:0.85em;font-weight:600;">✅ Již přidán</span>'
-                                : `<button onclick="addSwimmerFromCSPS('${s.cspsId}','${s.name.replace(/'/g,"\'")}',${s.birthYear},'${s.club}')" 
+                                : `<button data-id="${esc(s.cspsId)}" data-name="${esc(s.name)}" data-year="${esc(s.birthYear)}" data-club="${esc(s.club)}"
+                                    onclick="addSwimmerFromCSPS(this.dataset.id,this.dataset.name,parseInt(this.dataset.year)||null,this.dataset.club)" 
                                     style="padding:8px 16px;background:var(--blue);border:none;border-radius:6px;color:#18181b;font-weight:600;cursor:pointer;font-family:Inter,sans-serif;font-size:0.85em;white-space:nowrap;">
                                     ➕ Přidat
                                 </button>`
@@ -4180,19 +4211,19 @@ COACH TIP: [One practical coaching cue for today's session]
                 }).join('');
 
             } catch (err) {
-                clearInterval(msgTimer);
-                let msg = err.message;
+                // (bez časovače)
+                let msg = esc(err.message);
                 let hint = '';
-                if (err.name === 'AbortError' || msg.includes('abort')) {
-                    msg = 'Hledání trvalo příliš dlouho (15s)';
+                if (err.name === 'AbortError' || /abort|Časový limit/.test(err.message)) {
+                    msg = 'Hledání trvalo příliš dlouho (30 s)';
                     hint = '<br><small>ČSPS server je pomalý — zkus to znovu za chvíli</small>';
-                } else if (msg.includes('fetch') || msg.includes('Failed')) {
+                } else if (/fetch|Failed/.test(err.message)) {
                     hint = '<br><small>Zkontroluj připojení k internetu</small>';
                 }
                 results.innerHTML = `
                     <div style="background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);border-radius:8px;padding:14px;text-align:center;color:#ef4444;font-size:0.88em;">
                         ❌ ${msg}${hint}
-                        <br><button onclick="searchStep1()" style="margin-top:8px;padding:6px 14px;background:#ef4444;border:none;border-radius:6px;color:#fff;cursor:pointer;font-family:Inter,sans-serif;font-size:0.82em;">↻ Zkusit znovu</button>
+                        <br><button onclick="searchCSPSSwimmers()" style="margin-top:8px;padding:6px 14px;background:#ef4444;border:none;border-radius:6px;color:#fff;cursor:pointer;font-family:Inter,sans-serif;font-size:0.82em;">↻ Zkusit znovu</button>
                     </div>`;
             } finally {
                 btn.innerHTML = '🔍 Hledat';
@@ -4201,6 +4232,8 @@ COACH TIP: [One practical coaching cue for today's session]
         }
 
         async function addSwimmerFromCSPS(cspsId, name, birthYear, club) {
+            cspsId = safeCspsId(cspsId);
+            if (!cspsId) { alert('Neplatné ČSPS ID'); return; }
             // Okamžitě přidej plavce se základními daty
             const newSwimmer = {
                 jmeno: name,
@@ -4302,24 +4335,21 @@ COACH TIP: [One practical coaching cue for today's session]
             try {
                 // Až 2 pokusy — ČSPS login trvá 5-8s, timeout 30s
                 let r, lastErr;
-                for (let attempt = 0; attempt < 2; attempt++) {
-                    try {
-                        r = await fetchWithTimeout(`${WORKER_URL}/search?q=${encodeURIComponent(query)}`, 30000);
-                        lastErr = null;
-                        break;
-                    } catch (e) {
-                        lastErr = e;
-                        console.warn(`[search] pokus ${attempt + 1} selhal:`, e.message);
-                    }
+                try {
+                    r = await workerGetRetry(`/search?q=${encodeURIComponent(query)}`, 30000);
+                } catch (e) {
+                    lastErr = e;
+                    console.warn('[search] selhalo:', e.message);
                 }
                 clearInterval(msgTimer);
                 if (lastErr) throw lastErr;
                 if (!r.ok) {
                     let body = '';
-                    try { body = (await r.text()).slice(0, 200); } catch (e) {}
+                    try { body = (await r.text()).slice(0, 120); } catch (e) {}
                     throw new Error(`Worker vrátil chybu ${r.status}${body ? ': ' + body : ''}`);
                 }
-                const swimmers = await r.json();
+                let swimmers = await r.json();
+                swimmers = Array.isArray(swimmers) ? swimmers.filter(s => s && s.name && safeCspsId(s.cspsId)) : [];
 
                 if (!swimmers.length) {
                     results.innerHTML = '<div style="color:var(--text2);text-align:center;padding:20px;font-size:0.9em;">Žádný plavec nenalezen</div>';
@@ -4328,19 +4358,20 @@ COACH TIP: [One practical coaching cue for today's session]
 
                 results.innerHTML = swimmers.map(s => {
                     const alreadyAdded = appData.swimmers.some(sw => sw.cspsId === s.cspsId);
-                    const initials = s.name.split(' ').map(n => n[0]).join('').substring(0,2).toUpperCase();
+                    const initials = esc(String(s.name).split(' ').filter(Boolean).map(n => n[0]).join('').substring(0,2).toUpperCase());
                     return `
                         <div style="background:var(--surface3);border:1px solid var(--border2);border-radius:8px;padding:14px;margin-bottom:8px;display:flex;align-items:center;gap:12px;">
                             <div style="width:40px;height:40px;background:var(--surface3);border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:600;color:var(--text);flex-shrink:0;font-size:0.9em;">${initials}</div>
                             <div style="flex:1;">
-                                <div style="font-weight:600;color:var(--text);font-size:0.95em;">${s.name}</div>
+                                <div style="font-weight:600;color:var(--text);font-size:0.95em;">${esc(s.name)}</div>
                                 <div style="color:var(--text2);font-size:0.82em;margin-top:2px;">
-                                    ${s.birthYear ? `${s.birthYear}` : ''} ${s.club ? `• ${s.club}` : ''}
+                                    ${s.birthYear ? `${esc(s.birthYear)}` : ''} ${s.club ? `• ${esc(s.club)}` : ''}
                                 </div>
                             </div>
                             ${alreadyAdded
                                 ? '<span style="color:#4ade80;font-size:0.85em;font-weight:600;flex-shrink:0;">✅ Přidán</span>'
-                                : `<button onclick="addSwimmerStep1(this,'${s.cspsId}','${s.name.replace(/'/g,"\'")}',${s.birthYear},'${s.club}')"
+                                : `<button data-id="${esc(s.cspsId)}" data-name="${esc(s.name)}" data-year="${esc(s.birthYear)}" data-club="${esc(s.club)}"
+                                    onclick="addSwimmerStep1(this,this.dataset.id,this.dataset.name,parseInt(this.dataset.year)||null,this.dataset.club)"
                                     style="padding:8px 14px;background:var(--blue);border:none;border-radius:6px;color:#18181b;font-weight:600;cursor:pointer;font-family:Inter,sans-serif;font-size:0.85em;white-space:nowrap;flex-shrink:0;">
                                     ➕ Přidat
                                 </button>`
@@ -4351,12 +4382,12 @@ COACH TIP: [One practical coaching cue for today's session]
 
             } catch (err) {
                 clearInterval(msgTimer);
-                let msg = err.message;
+                let msg = esc(err.message);
                 let hint = '';
-                if (err.name === 'AbortError' || msg.includes('abort')) {
-                    msg = 'Hledání trvalo příliš dlouho (15s)';
+                if (err.name === 'AbortError' || /abort|Časový limit/.test(err.message)) {
+                    msg = 'Hledání trvalo příliš dlouho (30 s)';
                     hint = '<br><small>ČSPS server je pomalý — zkus to znovu za chvíli</small>';
-                } else if (msg.includes('fetch') || msg.includes('Failed')) {
+                } else if (/fetch|Failed/.test(err.message)) {
                     hint = '<br><small>Zkontroluj připojení k internetu</small>';
                 }
                 results.innerHTML = `
@@ -4371,6 +4402,8 @@ COACH TIP: [One practical coaching cue for today's session]
         }
 
         async function addSwimmerStep1(btn, cspsId, name, birthYear, club) {
+            cspsId = safeCspsId(cspsId);
+            if (!cspsId) { alert('Neplatné ČSPS ID'); return; }
             btn.innerHTML = '⏳ Načítám...';
             btn.disabled = true;
 
