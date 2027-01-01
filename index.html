@@ -857,7 +857,7 @@ window.fetch=async function(u,o){var url=typeof u==='string'?u:(u&&u.url)||'';if
             <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
                 <div>
                     <h1 onclick="rbGoHome()" title="Zpět na začátek" style="font-size:clamp(0.95em,3vw,1.3em);font-weight:700;cursor:pointer;">🤖 Mattyho tréninkový robůtek</h1>
-                    <p style="font-size:0.75em;color:var(--text3);">šup do vody • žádné výmluvy • makáme 🏊 <span style="opacity:0.6;font-size:0.9em;color:var(--green);cursor:help;" title="v3.15 — oprava součtu metrů (podnadpisy bloků, vnořené série); v3.14 — bazénový vzhled (modrá + tyrkys, sjednocená tlačítka a karty); v3.13 — HZ VODA v minutách, jemnější „Generovat znovu“; v3.12 — vtip celý, světlý režim sjednocen (ČSPS, Sezóna…), mobil: záložky, týden, rozvrh; v3.11 — volba režimu po Trénovat (Podle účasti / Na míru), hlavička výstupu se štítky; v3.10 — režim Na míru (podle cíle, bez ohledu na účast); v3.9 — zaměření tréninku (typ + 2 styly), záložka Yarmill: rozvrh, generátor období (auto/na míru, 25/50 m), zápis plánu i skutečnosti přes záložku, plán → skutečnost">v3.20 🌊</span></p>
+                    <p style="font-size:0.75em;color:var(--text3);">šup do vody • žádné výmluvy • makáme 🏊 <span style="opacity:0.6;font-size:0.9em;color:var(--green);cursor:help;" title="v3.15 — oprava součtu metrů (podnadpisy bloků, vnořené série); v3.14 — bazénový vzhled (modrá + tyrkys, sjednocená tlačítka a karty); v3.13 — HZ VODA v minutách, jemnější „Generovat znovu“; v3.12 — vtip celý, světlý režim sjednocen (ČSPS, Sezóna…), mobil: záložky, týden, rozvrh; v3.11 — volba režimu po Trénovat (Podle účasti / Na míru), hlavička výstupu se štítky; v3.10 — režim Na míru (podle cíle, bez ohledu na účast); v3.9 — zaměření tréninku (typ + 2 styly), záložka Yarmill: rozvrh, generátor období (auto/na míru, 25/50 m), zápis plánu i skutečnosti přes záložku, plán → skutečnost">v3.21 🌊</span></p>
                 </div>
                 <div style="display:flex;align-items:center;gap:8px;">
                     <select id="clubSelector" onchange="switchClub(this.value)"
@@ -1024,6 +1024,7 @@ window.fetch=async function(u,o){var url=typeof u==='string'?u:(u&&u.url)||'';if
 
                 <!-- Pokračovat -->
 <div id="existingSwimmersNotice" style="display:none;"></div>
+                <button id="step1ContinueBtn" onclick="goToStep(2)" style="width:100%;margin-top:14px;padding:16px;border:none;border-radius:12px;background:var(--accent);color:#fff;font-size:1.05em;font-weight:700;cursor:pointer;box-shadow:0 4px 14px var(--accent-glow);">Pokračovat →</button>
 
 
                 <style>
